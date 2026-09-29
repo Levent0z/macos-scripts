@@ -48,6 +48,10 @@ function gfom() {
     git checkout main && git fetch origin && git rebase origin/main
 }
 
+## Git Fetch Origin (release/current)
+function gforc() {
+    git checkout release/current && git fetch origin && git rebase origin/release/current
+}
 
 ## Git rebase Origin/develop
 function grod() {
@@ -210,4 +214,66 @@ function gro() {
 
 function tags26() {
     git tag --merged HEAD --list '26.[0-9][0-9].*' --sort=-version:refname | head -n 1
+}
+
+function listMissingInRc() {
+    # Lists missing commits in release/current that are in master in chronologically descending order
+    
+    local AUTHOR="$1"
+    if [ -z "$AUTHOR" ]; then
+        AUTHOR='levent.oz@oracle.com'
+    fi
+
+    git log --right-only --cherry-pick origin/release/current...origin/master \
+        --format='| %h | %cI | %ae | %s |' \
+        --author="$AUTHOR"
+}
+
+function listMissingInLocal() {
+    # Lists missing commits in current branch that are in master in chronologically descending order
+    
+    local AUTHOR="$1"
+    if [ -z "$AUTHOR" ]; then
+        AUTHOR='levent.oz@oracle.com'
+    fi
+
+    git log --right-only --cherry-pick HEAD...origin/master \
+        --format='| %h | %cI | %ae | %s |' \
+        --author="$AUTHOR"
+}
+
+
+
+function cherryPickMasterIntoInRc() {
+    # Cherry-picks the missing commits in release/current that are in master in the correct commit order
+
+    local AUTHOR="$1"
+    if [ -z "$AUTHOR" ]; then
+        AUTHOR='levent.oz@oracle.com'
+    fi
+
+    local CURRENT_BRANCH
+    CURRENT_BRANCH="$(git branch --show-current)"
+    if [[ "$CURRENT_BRANCH" == 'master' || "$CURRENT_BRANCH" == 'release/current' ]]; then
+        echo "Error: cherry-picking must be run from a local branch, not $CURRENT_BRANCH." >&2
+        return 1
+    fi
+
+    echo -n '⚠️ Confirm you are on a LOCAL branch off of release/current and have recently rebased to origin/release/current. Continue? (y/N) '
+    read -r RESP </dev/tty
+    [[ "$RESP" != 'y' && "$RESP" != 'Y' ]] && echo 'Nothing done.' && return 1
+
+    local SHA
+    while IFS= read -r SHA; do
+        echo -n "Cherry-pick $SHA? (Y/n) "
+        read -r RESP </dev/tty
+        [[ "$RESP" == 'n' || "$RESP" == 'N' ]] && continue
+
+        local HEAD_BEFORE
+        HEAD_BEFORE="$(git rev-parse HEAD)"
+        git cherry-pick --allow-empty --empty=drop "$SHA" || return 1
+        [[ "$(git rev-parse HEAD)" == "$HEAD_BEFORE" ]] && echo "Dropped $SHA (changes already present)."
+    done < <(git log --right-only --cherry-pick --reverse origin/release/current...origin/master \
+        --format='%H' \
+        --author="$AUTHOR")
 }
