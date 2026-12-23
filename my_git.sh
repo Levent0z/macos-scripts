@@ -277,3 +277,49 @@ function cherryPickMasterIntoInRc() {
         --format='%H' \
         --author="$AUTHOR")
 }
+
+function cherryPickMasterIntoLocal() {
+    # Compare against HEAD so reruns skip patches already cherry-picked onto this branch.
+    # Resolve conflicts with git cherry-pick --continue (or --skip), then rerun this function.
+    local AUTHOR="${1:-levent.oz@oracle.com}"
+    local CURRENT_BRANCH
+    CURRENT_BRANCH="$(git branch --show-current)" || return 1
+    if [[ -z "$CURRENT_BRANCH" || "$CURRENT_BRANCH" == 'master' || "$CURRENT_BRANCH" == 'release/current' ]]; then
+        echo 'Error: cherry-picking must be run from a local branch other than master or release/current.' >&2
+        return 1
+    fi
+
+    if [[ -f "$(git rev-parse --git-path CHERRY_PICK_HEAD)" || -d "$(git rev-parse --git-path sequencer)" ]]; then
+        echo 'Finish the current cherry-pick with git cherry-pick --continue, --skip, or --abort, then rerun cherryPickMasterIntoLocal.' >&2
+        return 1
+    fi
+
+    local COMMITS
+    COMMITS="$(git log --right-only --cherry-pick --reverse HEAD...origin/master \
+        --format='%H' \
+        --author="$AUTHOR")" || return 1
+    if [[ -z "$COMMITS" ]]; then
+        echo 'No matching commits from origin/master are missing from the current branch.'
+        return 0
+    fi
+
+    local RESP
+    echo -n "Cherry-pick missing commits from origin/master into $CURRENT_BRANCH? (y/N) "
+    read -r RESP </dev/tty || return 1
+    [[ "$RESP" != 'y' && "$RESP" != 'Y' ]] && echo 'Nothing done.' && return 1
+
+    local SHA HEAD_BEFORE
+    while IFS= read -r SHA; do
+        echo -n "Cherry-pick $SHA? (Y/n) "
+        read -r RESP </dev/tty || return 1
+        [[ "$RESP" == 'n' || "$RESP" == 'N' ]] && continue
+
+        HEAD_BEFORE="$(git rev-parse HEAD)" || return 1
+        if ! git cherry-pick --allow-empty --empty=drop "$SHA"; then
+            echo 'Resolve the cherry-pick, then rerun cherryPickMasterIntoLocal to pick the remaining commits.' >&2
+            return 1
+        fi
+        [[ "$(git rev-parse HEAD)" == "$HEAD_BEFORE" ]] && echo "Dropped $SHA (changes already present)."
+    done <<< "$COMMITS"
+    return 0
+}

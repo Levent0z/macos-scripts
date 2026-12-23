@@ -100,3 +100,11 @@ function cq() {
     CODEX_HOME="$tmp" codex exec --ephemeral "$@"
     rm -rf "$tmp"
 }
+
+function cqy() {
+    pin && unset SCM_YUBIKEY_PIN && cq "$@"
+}
+
+function cx() {
+    pin && unset SCM_YUBIKEY_PIN && codex "$@"
+}

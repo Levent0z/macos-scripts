@@ -221,3 +221,11 @@ function print_empty_dirs() {
 function remove_empty_dirs() {
     find . -depth -type d -empty -delete
 }
+
+# Find large files
+function findLarge() {
+    local SIZE
+    [[ -z "$1" ]] && SIZE=512000 || SIZE="$1"
+    find . -type f -exec du -k {} + 2>/dev/null | awk "\$1 > $SIZE"
+}
+

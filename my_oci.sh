@@ -8,6 +8,15 @@ alias ohai='cd ~/scm/ohai_clinical'
 alias omo='cd ~/scm/omo'
 alias dev='cd ~/dev/ohai_clinical'
 
+# Load the installed PIN helper or run setup on first use in an interactive shell.
+if [[ $- == *i* ]] && ! typeset -f pin >/dev/null; then
+    if [[ -r "$HOME/.config/scm-pin/shell.sh" ]]; then
+        source "$HOME/.config/scm-pin/shell.sh"
+    elif [[ -r "$HOME/bitbucket/loz/notes/Oracle/yubikey-script.sh" ]]; then
+        source "$HOME/bitbucket/loz/notes/Oracle/yubikey-script.sh"
+    fi
+fi
+
 alias oci-login-iad="oci session authenticate --region us-ashburn-1 --profile-name default --tenancy-name bmc_operator_access"
 alias oci-login-phx="oci session authenticate --region us-phoenix-1 --profile-name default --tenancy-name bmc_operator_access"
 alias oci-login-IAD="oci session authenticate --region us-ashburn-1 --profile-name DEFAULT --tenancy-name bmc_operator_access"
@@ -237,3 +246,11 @@ function scm-list() {
         --auth security_token
 }
 
+
+function oc1-refresh() {
+    local sleep_value="${1:-1200}"
+
+    while oci session refresh --profile oc1; do 
+        sleep "$sleep_value"; 
+    done
+}
